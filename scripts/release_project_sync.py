@@ -73,7 +73,7 @@ class Command:
         if not tx_api_token:
             raise Exception(
                 'Error: No auth token found. '
-                'Set transifex API token via TX_API_TOKEN environment variable or via the ~/.transifexrc file.'
+                'Set transifex API token via TRANSIFEX_API_TOKEN environment variable or via the ~/.transifexrc file.'
             )
 
         try:
