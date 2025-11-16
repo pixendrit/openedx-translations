@@ -94,6 +94,15 @@ class Command:
             print(f'Error: Resource not found: {resource_id}. Error: {error}')
             raise
 
+    def get_resources_by_name(self, project):
+        """
+        Build a mapping of resource names to resource objects.
+
+        This allows matching resources across projects by their stable 'name' attribute
+        rather than their 'slug' which may include project-specific suffixes like '-main-r1234'.
+        """
+        return {r.name: r for r in project.fetch('resources')}
+
     def get_translations(self, lang_id, resource):
         """
         Get a list of translations for a given language and resource.
@@ -309,25 +318,29 @@ class Command:
             print('no missing release project languages to add')
 
         main_resources = main_project.fetch('resources')
+        # Build a mapping of resource names to resource objects for efficient lookup
+        release_resources_by_name = self.get_resources_by_name(release_project)
+
         pairs_list = []
         print('Verifying sync plan...')
         for main_resource in main_resources:
             if self.resource:
-                if self.resource.lower() != main_resource.slug.lower():
-                    # Limit to a specific language if specified
+                # Allow users to specify the resource name
+                if self.resource.lower() != main_resource.name.lower():
+                    # Limit to a specific resource if specified
                     continue
 
-            try:
-                release_resource = self.get_resource(release_project, main_resource.slug)
-            except (DoesNotExist, JsonApiException) as error:
-                print(
-                    f'NOTICE: Skipping resource {main_resource.slug} because it does not exist in '
-                    f'"{release_project.slug}". \nError details: "{error}"'
-                )
-            else:
+            # Match resources by name
+            if main_resource.name in release_resources_by_name:
+                release_resource = release_resources_by_name[main_resource.name]
                 print(f'Planning to sync "{main_resource.id}" --> "{release_resource.id}"')
                 pairs_list.append(
                     [main_resource, release_resource]
+                )
+            else:
+                print(
+                    f'NOTICE: Skipping resource "{main_resource.name}" (slug: {main_resource.slug}) '
+                    f'because it does not exist in "{release_project.slug}".'
                 )
 
         for main_resource, release_resource in pairs_list:
@@ -347,7 +360,7 @@ def main():  # pragma: no cover
     ## TODO: Override older translations
 
     parser.add_argument('--resource', default='', dest='resource',
-                        help='Resource slug e.g. "AudioXBlock" or "frontend-app-learning". '
+                        help='Resource name e.g. "AudioXBlock" or "frontend-app-learning". '
                              'Leave empty to sync all resources.')
     parser.add_argument('--language', default='', dest='language',
                         help='Language code e.g. "ar" or "zh_CN". Leave empty to sync all languages.')
